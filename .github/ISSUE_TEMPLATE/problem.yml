@@ -1,0 +1,30 @@
+name: Report a problem
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what did you see instead?
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: AudioMixr version
+      description: At the bottom of the settings page
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Windows version
+      description: Press Win + R and type winver
+      placeholder: Windows 11, 24H2
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Anything else?
+      description: >-
+        Pictures help. For high CPU use, turn on "Log" in the settings, wait a few minutes
+        and attach %APPDATA%\AudioMixr\log.txt. Issues are public, so leave out anything private.

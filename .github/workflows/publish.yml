@@ -1,0 +1,59 @@
+# Tests a draft release on Windows, then publishes the same files as GitHub's own
+# bot, so that no personal account is shown as the publisher.
+name: Publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Draft to publish, such as v1.0.0
+        required: true
+
+permissions:
+  contents: write # only this can see drafts
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  TAG: ${{ inputs.tag }}
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Get the draft and compare its checksum
+        run: |
+          gh release download $env:TAG
+          if (-not $?) { throw "The draft could not be downloaded" }
+          $latest = Get-Content latest.json | ConvertFrom-Json
+          if ("v$($latest.version)" -ne $env:TAG) { throw "latest.json is for $($latest.version)" }
+          if ((Get-FileHash AudioMixr.exe).Hash -ne $latest.sha256) { throw "The checksum is wrong" }
+      - name: Open it, and open it again
+        run: |
+          $a = Start-Process ./AudioMixr.exe -PassThru
+          Start-Sleep 10
+          if ($a.HasExited) { throw "The app closed itself: $($a.ExitCode)" }
+          $a.Refresh()
+          "memory: $([int]($a.PrivateMemorySize64 / 1MB)) MB, window: $($a.MainWindowTitle)"
+          $b = Start-Process ./AudioMixr.exe -PassThru
+          Start-Sleep 5
+          $open = @($a, $b | Where-Object { -not $_.HasExited })
+          if ($open.Count -ne 1) { throw "$($open.Count) copies are open" }
+          Stop-Process $open[0]
+
+  publish:
+    needs: windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true ] || { echo "There is no draft $TAG"; exit 1; }
+          mkdir files
+          gh release download "$TAG" --dir files
+          gh release view "$TAG" --json body --jq .body >notes.md
+          gh release delete "$TAG" --yes
+          gh release create "$TAG" files/* --title "AudioMixr ${TAG#v}" --notes-file notes.md --target "$GITHUB_SHA" --latest
